@@ -2,40 +2,138 @@ const RAW_EMAILS = `
 [OFFICE]
 Denton Quotes - denton404quotes@nextechna.com
 
-[LENNOX]
+[OTHER]
+Other - Enter Email in Mail
+
+[LENNOX | samsung, armstrong]
 National Accounts - LNXNationalAccountsParts@Lennoxind.com
 
-[TRANE]
-Strategic Tier - strategictier@trane.com
+[TRANE | american standard]
+Strategic Tier(national) - strategictier@trane.com
 
-[CARRIER]
-Parts - carrier@carrier.com
+[CARRIER | bryant, payne, icp]
+Carrier(NATIONAL) - SCOrders@carrierenterprise.com
+
+[GOODMAN/DAIKIN]
+Denton - br390@daikincomfort.com
 
 [UNITED REFRIGERATION]
-Fort Worth - fortworth@uri.com
-Dallas - dallas@uri.com
-Denton - denton@uri.com
+Denton - branch413@uri.com
+Fort Worth(forum Way) - brancha1@uri.com
+Fort Worth(meachum) - brancht5@uri.com
+
+[CENTURY | york, champion, rudd, weatherking]
+Fort Worth - chris@century.com
+
+[TEXAS AIRE]
+Parts(state) - parts@texasairesystems.com
+Fort Worth - quotes@texasaire.com
+
+[BAKER DISTRIBUTING | heil, grand aire, comfort maker, rheem]
+Denton(juan garcia) - jgarcia@bakerdist.com
+Denton(george prentice) - gprentice@bakerdist.com
+
+[BARSCO | Heat Craft, Icp]
+Barsco - na@barsco.com
+
+[INSCO | Ruud]
+Insco - need@insco.com
+
+[PARTS TOWN | all refrigeration appliances]
+Parts Town(national) - cms@partstown.com
+
+[DAVENAL | Units never break]
+Fleur - classicalmusic@notatwork.com
+
+[COUNTER ONLY]
+HOME DEPOT
+GRAINGER
+LOWES
+
+[ALT VENDORS]
+[JOHNCONTRO]
+CENTURY
+TEXAS AIRE
+
+[YORK]
+CENTURY
+TEXAS AIRE
+
+[RUUD]
+INSCO
+
+[RHEEM]
+BAKER DISTRIBUTING
+
 `;
 
-const EMAIL_DIRECTORY = (() => {
-  let currentGroup = '';
+const { EMAIL_DIRECTORY, ALT_VENDOR_MAP, VENDOR_NOTES, ALL_VENDORS } = (() => {
+  let currentSection = '';
+  let mode = 'EMAIL'; // 'EMAIL' | 'COUNTER' | 'ALT'
   const dir = {};
+  const alt = {};
+  const notes = {};
+  const vendorSet = new Set();
+
   RAW_EMAILS.trim().split(/\r?\n/).forEach(rawLine => {
     const line = rawLine.trim();
-    if (!line) return;
-    const grpMatch = line.match(/^\[(.+)\]$/);
-    if (grpMatch) {
-      currentGroup = grpMatch.at(1).trim().toUpperCase();
-      if (!dir[currentGroup]) dir[currentGroup] = [];
+    if (!line || line.startsWith('//')) return;
+
+    const headerMatch = line.match(/^\[(.+)\]$/);
+    if (headerMatch) {
+      const rawHeader = headerMatch.at(1).trim();
+      const upperHeader = rawHeader.toUpperCase();
+
+      if (upperHeader === 'ALT VENDORS' || upperHeader === 'ALT VENDOR') {
+        mode = 'ALT';
+        currentSection = '';
+        return;
+      }
+      if (upperHeader === 'COUNTER ONLY' || upperHeader === 'WALK IN') {
+        mode = 'COUNTER';
+        currentSection = '';
+        return;
+      }
+
+      // Split "VENDOR NAME | helper note" cleanly
+      const [namePart, notePart] = rawHeader.split('|').map(s => s.trim());
+      currentSection = namePart.toUpperCase();
+
+      if (mode === 'ALT') {
+        if (!alt[currentSection]) alt[currentSection] = [];
+      } else {
+        mode = 'EMAIL';
+        if (!dir[currentSection]) dir[currentSection] = [];
+        if (notePart) notes[currentSection] = notePart;
+        if (currentSection !== 'OFFICE' && currentSection !== 'OTHER') {
+          vendorSet.add(currentSection);
+        }
+      }
       return;
     }
-    if (currentGroup && line.includes(' - ')) {
-      const [label, ...rest] = line.split(' - ');
-      dir[currentGroup].push({
-        label: label.trim(),
-        email: rest.join(' - ').trim()
-      });
+
+    if (mode === 'ALT' && currentSection) {
+      const vendorName = line.split(' - ').at(0).trim().toUpperCase();
+      if (vendorName && !alt[currentSection].includes(vendorName)) {
+        alt[currentSection].push(vendorName);
+      }
+    } else if (mode === 'COUNTER') {
+      const [namePart, notePart] = line.split('|').map(s => s.trim());
+      const cleanName = namePart.toUpperCase();
+      if (cleanName) {
+        vendorSet.add(cleanName);
+        if (notePart) notes[cleanName] = notePart;
+      }
+    } else if (mode === 'EMAIL' && currentSection && line.includes(' - ')) {
+      const [label, email] = line.split(' - ').map(s => s.trim());
+      dir[currentSection].push({ label, email });
     }
   });
-  return dir;
+
+  return {
+    EMAIL_DIRECTORY: dir,
+    ALT_VENDOR_MAP: alt,
+    VENDOR_NOTES: notes,
+    ALL_VENDORS: [...vendorSet]
+  };
 })();
