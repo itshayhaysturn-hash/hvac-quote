@@ -10,17 +10,19 @@ function grabMatch(text, regex) {
 
 function getUnitTag() {
   const explicitTag = document.getElementById('unitTag')?.value.trim();
-  return explicitTag ? explicitTag.toUpperCase() : '';
+  if (explicitTag) return explicitTag.toUpperCase();
+  const addr = document.getElementById('addr').value.trim();
+  const unitMatch = addr.match(/\b((?:AC|RTU|CU|AHU|EF|MAU|WIC|WIF|REACH|ICE)[\s\-]*\d+)\b/i);
+  return unitMatch ? unitMatch.at(1).toUpperCase() : '';
 }
-
 
 function detectRefrigerant() {
   const unitTag = document.getElementById('unitTag')?.value.toUpperCase() || '';
-  const desc = document.getElementById('equipDesc')?.value.toUpperCase() || '';
-  const combined = `${lastSystemType} ${unitTag} ${desc}`;
+  const desc = document.getElementById('equipDesc').value.toUpperCase();
+  const addr = document.getElementById('addr').value.toUpperCase();
+  const combined = `${lastSystemType} ${unitTag} ${desc} ${addr}`;
   return /\b(REFR|REFRIGERATION|COOLER|FREEZER|WIC|WIF|REACH)\b/.test(combined) ? 'R404' : 'R410A';
 }
-
 
 function getEmailSubjectPrefix(overrideUnit) {
   const wo = document.getElementById('wo').value.trim();
@@ -175,15 +177,27 @@ function parseText(raw) {
     updated.push('Unit #');
   }
 
-  if (woVal || poVal || /Service Type:/i.test(raw)) {
-  const streetIdx = lines.findIndex(l => /^\d+\s+[A-Z0-9\s\.]+(?:BLVD|BOULEVARD|ST|STREET|AVE|AVENUE|RD|ROAD|DR|DRIVE|HWY|PKWY|LN|LANE|WAY|CT)/i.test(l));
-  if (streetIdx > 0) {
-    document.getElementById('cust').value = lines.at(streetIdx - 1);
-    updated.push('Customer');
+  if (serviceArea) {
+    const currentAddr = document.getElementById('addr').value.trim();
+    const baseAddr = currentAddr.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    document.getElementById('addr').value = baseAddr ? `${baseAddr} (${serviceArea})` : serviceArea;
+    updated.push('Service Area');
   }
-}
 
-  
+  if (woVal || poVal || /Service Type:/i.test(raw)) {
+    const streetIdx = lines.findIndex(l => /^\d+\s+[A-Z0-9\s\.]+(?:BLVD|BOULEVARD|ST|STREET|AVE|AVENUE|RD|ROAD|DR|DRIVE|HWY|PKWY|LN|LANE|WAY|CT)/i.test(l));
+    if (streetIdx > 0) {
+      document.getElementById('cust').value = lines.at(streetIdx - 1);
+      updated.push('Customer');
+      const street = lines.at(streetIdx);
+      const nextLine = lines.at(streetIdx + 1) || '';
+      const cityStateZip = !nextLine.includes(':') ? nextLine : '';
+      const fullAddr = [street, cityStateZip].filter(Boolean).join(', ');
+      const existingTag = document.getElementById('addr').value.trim();
+      document.getElementById('addr').value = (existingTag && !existingTag.includes(street)) ? `${fullAddr} (${existingTag})` : fullAddr;
+      updated.push('Address');
+    }
+  }
 
   document.getElementById('paste-status').textContent = updated.length ? 'Filled: ' + updated.join(', ') : 'Checked text (no matching fields found).';
   updateBatchUI();
@@ -265,65 +279,14 @@ document.addEventListener('click', e => {
 });
 
 let modalSelectedCodes = new Set();
-let showAllCategories = false;
-
-let officeSentUnits = new Set();
-let vendorSentUnits = new Set();
-
-function getUnitSentKey(u) {
-  return `${u.label}|${(u.brand || '').toUpperCase()}|${(u.rawFields?.serial || '').toUpperCase()}`;
-}
-
-function getUnitStatusTags(key) {
-  if (!key) return '';
-  const tags = [];
-  if (vendorSentUnits.has(key)) tags.push('(Vendor Sent 📦)');
-  if (officeSentUnits.has(key)) tags.push('(Office Sent 🏢)');
-  return tags.length ? ` <span style="color:#81c784; font-size:12px;">${tags.join(' ')}</span>` : '';
-}
-
-
-
-function toggleMoreCategories() {
-  showAllCategories = !showAllCategories;
-  renderCategoryButtons();
-}
 
 function renderCategoryButtons() {
   const bar = document.getElementById('stock-category-bar');
   if (!bar || typeof TRUCK_STOCK_CATALOG === 'undefined') return;
-
-
-  const allCats = [];
-  let moreCutoffIndex = -1;
-
-  TRUCK_STOCK_CATALOG.forEach(item => {
-    const cat = (item.category || '').trim();
-    if (!cat) return;
-    if (cat.toUpperCase() === 'MORE') {
-      if (moreCutoffIndex === -1) moreCutoffIndex = allCats.length;
-    } else if (!allCats.includes(cat)) {
-      allCats.push(cat);
-    }
-  });
-
-
-  const hasMore = moreCutoffIndex > 0 && moreCutoffIndex < allCats.length;
-  const visibleCats = (hasMore && !showAllCategories)
-    ? allCats.slice(0, moreCutoffIndex)
-    : allCats;
-
-  let html = visibleCats.map(cat =>
+  const categories = [...new Set(TRUCK_STOCK_CATALOG.map(item => item.category))];
+  bar.innerHTML = categories.map(cat =>
     `<button type="button" class="cat-pill" onclick="openStockCategory('${cat}')">${cat}</button>`
   ).join('');
-
-  if (hasMore) {
-    const hiddenCount = allCats.length - moreCutoffIndex;
-    const toggleLabel = showAllCategories ? 'Less ▲' : `+ More (${hiddenCount}) ▼`;
-    html += `<button type="button" class="cat-pill" style="border-color:#ffca28; color:#ffca28;" onclick="toggleMoreCategories()">${toggleLabel}</button>`;
-  }
-
-  bar.innerHTML = html;
 }
 
 function renderTemplatePills() {
@@ -360,63 +323,41 @@ function applyStockTemplate(templateName) {
 }
 
 
-function toggleMoreCategories() {
-  showAllCategories = !showAllCategories;
-  renderCategoryButtons();
-}
+
+
+
+
+
 
 
 function getPartIcon(code) {
-  const wrap = (inner) => `
-    <svg width="46" height="46" viewBox="0 0 46 46" style="flex-shrink:0; background:#14181e; border:1px solid #333; border-radius:6px;">
-      ${inner}
-    </svg>`;
+  const wrap = (inner) => `<svg width="46" height="46" viewBox="0 0 46 46" xmlns="http://w3.org" style="background:#161616; border-radius:8px; border:1px solid #3a3a3a; flex-shrink:0;">${inner}</svg>`;
 
-  // 3/4" Seal Tight Straight Connector
-  if (code === '34STC') {
+  // Pigtail Closed-End Crimp Caps (ETPTC1810 = Yellow/Clear, ETPTC2214 = Blue/Clear)
+  if (code === 'ETPTC1810' || code === 'ETPTC2214') {
+    const capColor = code === 'ETPTC1810' ? '#ffca28' : '#42a5f5';
     return wrap(`
-      <rect x="6" y="16" width="10" height="14" rx="2" fill="#90a4ae" stroke="#cfd8dc" stroke-width="1"/>
-      <rect x="16" y="13" width="8" height="20" rx="1.5" fill="#b0bec5" stroke="#eceff1" stroke-width="1"/>
-      <rect x="24" y="15" width="7" height="16" rx="1" fill="#78909c" stroke="#cfd8dc" stroke-width="1"/>
-      <rect x="31" y="17" width="9" height="12" rx="1" fill="#b0bec5" stroke="#eceff1" stroke-width="1"/>
-      <line x1="34" y1="17" x2="34" y2="29" stroke="#37474f" stroke-width="1.2"/>
-      <line x1="37" y1="17" x2="37" y2="29" stroke="#37474f" stroke-width="1.2"/>
+      <path d="M16 7 C16 4, 30 4, 30 7 L32 28 L14 28 Z" fill="${capColor}" fill-opacity="0.35" stroke="${capColor}" stroke-width="1.8"/>
+      <rect x="18" y="10" width="10" height="14" rx="1.5" fill="#d4af37" stroke="#f57f17" stroke-width="1"/>
+      <line x1="20" y1="24" x2="18" y2="41" stroke="#ef5350" stroke-width="2.6" stroke-linecap="round"/>
+      <line x1="26" y1="24" x2="28" y2="41" stroke="#42a5f5" stroke-width="2.6" stroke-linecap="round"/>
     `);
   }
 
-  // 3/4" Seal Tight 90 Connector
-  if (code === '34STC90') {
+  // Straight Butt Splice Connectors (Red 22-18, Blue 16-14, Yellow #10)
+  if (code === 'ETBC2218' || code === 'ETBC1614' || code === 'EBC10') {
+    const sleeve = code === 'ETBC2218' ? '#ef5350' : (code === 'ETBC1614' ? '#29b6f6' : '#ffca28');
     return wrap(`
-      <path d="M12 36 L12 22 Q12 13 21 13 L33 13" fill="none" stroke="#90a4ae" stroke-width="9" stroke-linecap="round"/>
-      <rect x="6" y="31" width="12" height="7" rx="1.5" fill="#cfd8dc" stroke="#37474f" stroke-width="1"/>
-      <rect x="30" y="8" width="6" height="10" rx="1" fill="#cfd8dc" stroke="#37474f" stroke-width="1"/>
-      <rect x="36" y="9" width="5" height="8" rx="1" fill="#b0bec5"/>
+      <line x1="4" y1="23" x2="14" y2="23" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
+      <line x1="32" y1="23" x2="42" y2="23" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
+      <rect x="12" y="16" width="22" height="14" rx="3" fill="${sleeve}" fill-opacity="0.85" stroke="#fff" stroke-width="1"/>
+      <rect x="19" y="16" width="8" height="14" fill="#d4af37" fill-opacity="0.7"/>
     `);
   }
-
-  // 3/4" Seal Tight Flexible Conduit
-  if (code === '34ST') {
-    return wrap(`
-      <path d="M8 35 C12 20, 26 26, 38 11" fill="none" stroke="#78909c" stroke-width="11" stroke-linecap="round"/>
-      <path d="M8 35 C12 20, 26 26, 38 11" fill="none" stroke="#cfd8dc" stroke-width="11" stroke-dasharray="2.5 3" stroke-linecap="round"/>
-    `);
-  }
-
-  // Male/Female Multistack Piggyback (ETMFMST)
-  if (code === 'ETMFMST') {
-    return wrap(`
-      <line x1="4" y1="26" x2="12" y2="26" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
-      <rect x="11" y="20" width="12" height="12" rx="2" fill="#29b6f6" stroke="#fff" stroke-width="1"/>
-      <path d="M23 19 L39 19 L39 33 L23 33 Z" fill="#cfd8dc" stroke="#90a4ae" stroke-width="1.2"/>
-      <line x1="25" y1="24" x2="38" y2="24" stroke="#37474f" stroke-width="1.5"/>
-      <path d="M24 19 L29 9 L38 9 L33 19 Z" fill="#eceff1" stroke="#78909c" stroke-width="1.2"/>
-      <circle cx="32" cy="13" r="1.4" fill="#37474f"/>
-    `);
-  }
-
-  // Female Spade Slide-On Terminals (ETFC1210 & ETFCV1614 = Blue, EFC10 = Yellow)
-  if (code === 'ETFC1210' || code === 'ETFCV1614' || code === 'EFC10') {
-    const sleeve = code === 'EFC10' ? '#ffca28' : '#29b6f6';
+  
+    // Female Spade Slide-On Terminals (ETFC1210 = Blue, EFC10 = Yellow)
+  if (code === 'ETFC1210' || code === 'EFC10') {
+    const sleeve = code === 'ETFC1210' ? '#29b6f6' : '#ffca28';
     return wrap(`
       <line x1="5" y1="23" x2="14" y2="23" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
       <rect x="13" y="17" width="13" height="12" rx="2" fill="${sleeve}" stroke="#fff" stroke-width="1"/>
@@ -426,59 +367,35 @@ function getPartIcon(code) {
     `);
   }
 
-  // Fork / Spade Terminals (ETFORK1210, ETFORK1614 = Blue)
-  if (code === 'ETFORK1210' || code === 'ETFORK1614') {
-    return wrap(`
-      <line x1="5" y1="23" x2="13" y2="23" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
-      <rect x="12" y="17" width="12" height="12" rx="2" fill="#29b6f6" stroke="#fff" stroke-width="1"/>
-      <path d="M24 15 L39 15 L39 19 L30 19 L30 27 L39 27 L39 31 L24 31 Z" fill="#cfd8dc" stroke="#90a4ae" stroke-width="1.2"/>
-    `);
-  }
+  
 
-  // Butt Splice Connectors (Red 22-18, Blue 16-14, Yellow 10)
-  if (code === 'ETBC2218' || code === 'ETBC1614' || code === 'EBC10') {
-    const sleeve = code === 'ETBC2218' ? '#ef5350' : (code === 'ETBC1614' ? '#29b6f6' : '#ffca28');
+  // Ring Terminals (Blue 16-14, Yellow 12-10)
+  if (code === 'ETRING1614' || code === 'ETRING1210') {
+    const sleeve = code === 'ETRING1614' ? '#29b6f6' : '#ffca28';
     return wrap(`
       <line x1="4" y1="23" x2="12" y2="23" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
-      <line x1="34" y1="23" x2="42" y2="23" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
-      <rect x="11" y="16" width="24" height="14" rx="3" fill="${sleeve}" stroke="#fff" stroke-width="1"/>
-      <line x1="23" y1="16" x2="23" y2="30" stroke="#263238" stroke-width="2"/>
+      <rect x="11" y="17" width="12" height="12" rx="2" fill="${sleeve}" stroke="#fff" stroke-width="1"/>
+      <circle cx="32" cy="23" r="9" fill="#cfd8dc" stroke="#90a4ae" stroke-width="1.5"/>
+      <circle cx="32" cy="23" r="4" fill="#161616"/>
     `);
   }
 
-  // Closed-End Pigtail Crimp Caps (ETPTC2214 = Blue, ETPTC1810 = Yellow)
-  if (code === 'ETPTC2214' || code === 'ETPTC1810') {
-    const bandColor = code === 'ETPTC2214' ? '#29b6f6' : '#ffca28';
+  // Seal Tight Straight vs 90-Degree Liquidtight Connectors
+  if (code === '34STC') {
     return wrap(`
-      <path d="M16 26 L16 14 Q16 8 23 8 Q30 8 30 14 L30 26 Z" fill="rgba(207,216,220,0.28)" stroke="#cfd8dc" stroke-width="1.5"/>
-      <rect x="18" y="13" width="10" height="8" rx="1" fill="#b0bec5"/>
-      <rect x="15" y="23" width="16" height="4" rx="1" fill="${bandColor}"/>
-      <line x1="20" y1="27" x2="18" y2="39" stroke="#ef5350" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="26" y1="27" x2="28" y2="39" stroke="#42a5f5" stroke-width="2.5" stroke-linecap="round"/>
+      <rect x="8" y="15" width="30" height="16" rx="2" fill="#90a4ae" stroke="#eceff1" stroke-width="1.2"/>
+      <rect x="16" y="13" width="6" height="20" fill="#607d8b"/>
+      <rect x="26" y="13" width="6" height="20" fill="#607d8b"/>
     `);
   }
-
-  // Ring Terminals (ETRING1614, ETRING1210 = Blue)
-  if (code === 'ETRING1614' || code === 'ETRING1210') {
+  if (code === '34STC90') {
     return wrap(`
-      <line x1="5" y1="23" x2="13" y2="23" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/>
-      <rect x="12" y="17" width="12" height="12" rx="2" fill="#29b6f6" stroke="#fff" stroke-width="1"/>
-      <circle cx="32" cy="23" r="8" fill="#cfd8dc" stroke="#90a4ae" stroke-width="1.2"/>
-      <circle cx="32" cy="23" r="3.5" fill="#14181e"/>
+      <path d="M12 34 L12 20 Q12 12 20 12 L34 12 L34 24 L24 24 L24 34 Z" fill="#90a4ae" stroke="#eceff1" stroke-width="1.2"/>
     `);
   }
 
   return '';
 }
-
-
-
-
-
-
-
-
-
 
 function openStockCategory(category) {
   modalSelectedCodes.clear();
@@ -542,10 +459,7 @@ function confirmStockModal() {
 }
 
 function addVendorRow(qty, desc, part, price, vendor) {
-  const rawBrand = document.getElementById('brand').value.trim().toUpperCase();
-  const altChoices = (typeof ALT_VENDOR_MAP !== 'undefined' && ALT_VENDOR_MAP[rawBrand]) || [];
-  const mappedVendor = altChoices.length > 0 ? altChoices.at(0) : rawBrand;
-  const defaultVendor = vendor || mappedVendor;
+  const defaultVendor = vendor || document.getElementById('brand').value.trim().toUpperCase();
   const container = document.getElementById('vendor-parts-container');
   const row = document.createElement('div');
   row.className = 'item-row vendor-row';
@@ -554,23 +468,18 @@ function addVendorRow(qty, desc, part, price, vendor) {
     <input type="text" class="v-desc" placeholder="Description" value="${desc}">
     <input type="text" class="v-part" placeholder="Part #" value="${part}">
     <input type="text" class="v-price" placeholder="Price $" value="${price}" inputmode="decimal">
-    <input type="text" class="v-vendor" placeholder="Tap Vendor" value="${defaultVendor}" readonly style="cursor:pointer; color:#4da3ff; font-weight:bold;" onclick="if (this.hasAttribute('readonly')) openRowVendorPicker(this)">
+    <input type="text" class="v-vendor" placeholder="Tap Vendor" value="${defaultVendor}" readonly style="cursor:pointer; color:#4da3ff; font-weight:bold;" onclick="openRowVendorPicker(this)">
     <button type="button" class="btn-remove" onclick="this.parentElement.remove()">X</button>
   `;
   container.appendChild(row);
 }
 
-  function openRowVendorPicker(inputEl) {
-  const rawBrand = document.getElementById('brand')?.value.trim().toUpperCase() || '';
-  const preferredAlts = (typeof ALT_VENDOR_MAP !== 'undefined' && ALT_VENDOR_MAP[rawBrand]) || [];
+function openRowVendorPicker(inputEl) {
   const emailVendors = (typeof EMAIL_DIRECTORY !== 'undefined')
-    ? Object.keys(EMAIL_DIRECTORY).filter(k => k !== 'OFFICE' && k !== 'OTHER')
+    ? Object.keys(EMAIL_DIRECTORY).filter(k => k !== 'OFFICE')
     : [];
-  const directoryVendors = (typeof ALL_VENDORS !== 'undefined')
-    ? ALL_VENDORS
-    : emailVendors;
-
-  const allChoices = [...new Set([...preferredAlts, ...directoryVendors])];
+  const localStores = ['HOME DEPOT', 'GRAINGER', 'JOHNSTONE', 'LOWES'];
+  const allChoices = [...new Set([...emailVendors, ...localStores])];
 
   document.getElementById('stock-modal-title').textContent = 'Select Vendor / Store';
   const listEl = document.getElementById('stock-modal-list');
@@ -578,19 +487,13 @@ function addVendorRow(qty, desc, part, price, vendor) {
   addBtn.style.display = 'none';
 
   listEl.innerHTML = allChoices.map(v => {
-    const isAlt = preferredAlts.includes(v);
     const isEmailVendor = emailVendors.includes(v);
-    const note = (typeof VENDOR_NOTES !== 'undefined' && VENDOR_NOTES[v]) ? VENDOR_NOTES[v] : '';
-    const noteLine = note ? `<span style="font-size:12px; color:#ffd54f;">Carries: ${note}</span><br>` : '';
-    const badge = isAlt
-      ? `Recommended for ${rawBrand} (Email Vendor)`
-      : (isEmailVendor ? 'Email Vendor' : 'Local Store (Office Email Only)');
-    const nameColor = isAlt ? '#81c784' : '#4da3ff';
+    const badge = isEmailVendor ? 'Email Vendor' : 'Local Store (Office Email Only)';
     return `
       <button type="button" class="modal-item" style="color:#fff; font-size:16px; text-align:left; width:100%;" data-vendor="${v}">
         <div>
-          <strong style="color:${nameColor};">${v}</strong><br>
-          ${noteLine}<span style="font-size:12px; color:#aaa;">${badge}</span>
+          <strong style="color:#4da3ff;">${v}</strong><br>
+          <span style="font-size:12px; color:#aaa;">${badge}</span>
         </div>
       </button>
     `;
@@ -612,15 +515,7 @@ function addVendorRow(qty, desc, part, price, vendor) {
         inputEl.removeAttribute('readonly');
         inputEl.style.color = '#fff';
         inputEl.value = '';
-        inputEl.placeholder = 'Type vendor...';
-        inputEl.onblur = () => {
-          if (!inputEl.value.trim()) {
-            inputEl.setAttribute('readonly', true);
-            inputEl.style.color = '#4da3ff';
-            inputEl.placeholder = 'Tap Vendor';
-          }
-        };
-        setTimeout(() => inputEl.focus(), 50);
+        inputEl.focus();
       } else {
         inputEl.setAttribute('readonly', true);
         inputEl.style.color = '#4da3ff';
@@ -634,7 +529,6 @@ function addVendorRow(qty, desc, part, price, vendor) {
 }
 
 let triggeredVendorKeywords = new Set();
-
 
 function checkKeywords() {
   if (typeof VENDOR_KEYWORD_RULES === 'undefined') return;
@@ -666,18 +560,26 @@ function checkKeywords() {
 }
 
 
-function captureCurrentUnit() {
-  const unit = document.getElementById('unitTag').value.trim() || 'Unit';
-  const brand = document.getElementById('brand').value.trim().toUpperCase() || 'GENERAL';
-  const year = document.getElementById('year').value.trim();
-  const equipDesc = document.getElementById('equipDesc').value.trim();
-  const model = document.getElementById('model').value.trim();
-  const serial = document.getElementById('serial').value.trim();
-  const desc = document.getElementById('desc').value.trim();
-  const laborNotes = document.getElementById('laborNotes').value.trim();
 
-  const stockRows = document.querySelectorAll('#stock-container .item-row');
-  let stockData = [], stockOfficeLines = [], smPlusLines = [];
+
+   
+function captureCurrentUnit() {
+  const unit = getUnitTag() || 'Unit';
+  const unitTagRaw = document.getElementById('unitTag')?.value.trim() || '';
+  const brand = document.getElementById('brand')?.value.trim().toUpperCase() || 'GENERAL';
+  const year = document.getElementById('year')?.value.trim() || '';
+  const equipDesc = document.getElementById('equipDesc')?.value.trim().toUpperCase() || '';
+  const model = document.getElementById('model')?.value.trim().toUpperCase() || '';
+  const serial = document.getElementById('serial')?.value.trim().toUpperCase() || '';
+  const desc = document.getElementById('desc')?.value.trim() || '';
+  const laborNotes = document.getElementById('laborNotes')?.value.trim() || '';
+
+  const addrRaw = document.getElementById('addr')?.value.trim() || '';
+  const areaMatch = addrRaw.match(/\(([^)]+)\)\s*$/);
+  const serviceArea = areaMatch ? areaMatch.at(1).trim() : '';
+
+    const stockRows = document.querySelectorAll('#stock-container .item-row');
+  let stockData = [], officePartLines = [], smPlusLines = [];
   stockRows.forEach(row => {
     const rawQty = row.querySelector('.qty').value.trim();
     const rawText = row.querySelector('.code').value.trim();
@@ -688,13 +590,14 @@ function captureCurrentUnit() {
       const dQty = (!isNaN(numQty) && numQty >= 1) ? String(numQty) : '1';
 
       stockData.push({ qty: dQty, code: fullDisplay });
-      stockOfficeLines.push(`▪ ${dQty}--${fullDisplay}`);
+      officePartLines.push(`${dQty}--${fullDisplay}`);
       smPlusLines.push(`${code}\t${dQty}`);
     }
   });
 
+
   const vendorRows = document.querySelectorAll('#vendor-parts-container .vendor-row');
-  let vendorData = [], vendorPartLines = [], vendorOfficeLines = [];
+  let vendorData = [], vendorPartLines = [];
   vendorRows.forEach(row => {
     const rawQty = row.querySelector('.v-qty').value.trim();
     const vDesc = row.querySelector('.v-desc').value.trim();
@@ -711,50 +614,62 @@ function captureCurrentUnit() {
 
       const vendorTag = vendor ? ` from ${vendor}` : (brand !== 'GENERAL' ? ` from ${brand}` : '');
       const priceTag = price ? ` $${price.replace(/^\$/, '')}` : '';
-      vendorOfficeLines.push(`▪ ${vQty}--${partLabel}${vendorTag}${priceTag}`);
+      officePartLines.push(`${vQty}--${partLabel}${vendorTag}${priceTag}`);
     }
   });
 
-  const specLines = [
+  const vendorSpecLines = [
     unit,
     `Make: ${brand}`,
-    model ? `Model: ${model.toUpperCase()}` : '',
-    serial ? `Serial #: ${serial.toUpperCase()}` : '',
-    equipDesc ? `Description: ${equipDesc.toUpperCase()}` : '',
+    model ? `Model: ${model}` : '',
+    serial ? `Serial #: ${serial}` : '',
+    equipDesc ? `Description: ${equipDesc}` : '',
+    serviceArea ? `Service Area: ${serviceArea}` : '',
     year ? `Year: ${year}` : ''
   ].filter(Boolean).join('\n');
 
-  const unitDisplay = (brand && brand !== 'GENERAL') ? `${unit} (${brand})` : unit;
+  const vendorText = [
+    `${unit}:`,
+    vendorPartLines.length ? vendorPartLines.join('\n') : '1--(Specify part needed)',
+    ``,
+    vendorSpecLines
+  ].join('\n');
 
-  const vendorBodyLines = vendorPartLines.length ? vendorPartLines.join('\n') : '1--(Specify part needed)';
-  const vendorText = `${unitDisplay}:\n${vendorBodyLines}\n\n${specLines}`;
-
-  const officeHeader = desc ? `${unitDisplay}: ${desc}` : `${unitDisplay}:`;
+  const officeHeader = desc ? `${unit}: ${desc}` : `${unit}:`;
   const officeText = [
     officeHeader,
-    stockOfficeLines.join('\n'),
-    vendorOfficeLines.length ? `\n**** VENDOR PARTS ****\n${vendorOfficeLines.join('\n')}` : '',
-    laborNotes ? `\n**** LABOR ****\n${laborNotes}` : ''
+    officePartLines.join('\n'),
+    laborNotes ? `\n${laborNotes}` : ''
   ].filter(Boolean).join('\n');
 
   return {
     label: unit,
     brand,
-    officeText,
-    vendorText,
-    smPlusLines,
     rawFields: {
-      unitTag: document.getElementById('unitTag').value.trim(),
-      brand: document.getElementById('brand').value.trim(),
-      year, equipDesc, model, serial, desc, laborNotes,
-      stockData, vendorData
-    }
+      unitTag: unitTagRaw,
+      brand: document.getElementById('brand')?.value.trim() || '',
+      year,
+      equipDesc,
+      model,
+      serial,
+      desc,
+      laborNotes,
+      stockData,
+      vendorData
+    },
+    vendorText,
+    officeText,
+    smPlusLines
   };
 }
 
-  
+
+
+
 function resetUnitFields() {
-  
+  const addr = document.getElementById('addr').value.trim();
+  const baseAddr = addr.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  document.getElementById('addr').value = /^(AC|RTU|CU|AHU|EF|MAU|WIC|WIF|REACH|ICE)[\s\-]*\d+/i.test(baseAddr) ? '' : baseAddr;
   ['unitTag', 'brand', 'year', 'equipDesc', 'model', 'serial', 'desc', 'laborNotes'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.value = '';
@@ -825,8 +740,6 @@ function clearBatch() {
   if (unitBatch.length === 0) return;
   if (!confirm(`Clear all ${unitBatch.length} units from the batch?`)) return;
   unitBatch = [];
-  officeSentUnits.clear();
-  vendorSentUnits.clear();
   editingIndex = -1;
   updateBatchUI();
   saveSessionState();
@@ -848,21 +761,12 @@ function updateBatchUI() {
   }
 
   if (pillsEl) {
-    pillsEl.innerHTML = unitBatch.map((u, i) => {
-      const key = getUnitSentKey(u);
-      const badges = [
-        vendorSentUnits.has(key) ? '📦' : '',
-        officeSentUnits.has(key) ? '🏢' : ''
-      ].filter(Boolean).join('');
-      const badgeText = badges ? ` ${badges}` : '';
-
-      return `
-        <div class="batch-pill ${i === editingIndex ? 'editing' : ''}" onclick="recallBatchUnit(${i})">
-          <span>${u.label} (${u.brand})${badgeText}</span>
-          <span class="pill-del" title="Remove unit" onclick="removeBatchUnit(${i}, event)">&times;</span>
-        </div>
-      `;
-    }).join('');
+    pillsEl.innerHTML = unitBatch.map((u, i) => `
+      <div class="batch-pill ${i === editingIndex ? 'editing' : ''}" onclick="recallBatchUnit(${i})">
+        <span>${u.label} (${u.brand})</span>
+        <span class="pill-del" title="Remove unit" onclick="removeBatchUnit(${i}, event)">&times;</span>
+      </div>
+    `).join('');
   }
 
   if (statusEl) {
@@ -877,32 +781,21 @@ function updateBatchUI() {
 
 
 
-
 function copyTextSafe(text) {
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).catch(() => {});
 }
-
 function launchEmail(subject, body, toAddress = '', ccAddress = '') {
-  const cleanTo = (toAddress === 'Enter Email in Mail') ? '' : (toAddress || '').trim();
-  const params = [];
-  if (ccAddress && ccAddress.trim()) params.push(`cc=${encodeURIComponent(ccAddress.trim())}`);
-  if (subject) params.push(`subject=${encodeURIComponent(subject)}`);
+  const outBox = document.getElementById('output');
+  outBox.value = `To: ${toAddress || '(Select in Mail)'}${ccAddress ? '\nCc: ' + ccAddress : ''}\nSubject: ${subject}\n\n${body}`;
+  outBox.style.display = 'block';
+  copyTextSafe(body);
 
-  if (body) {
-    const cleanBody = body
-      .replace(/[•●▪]/g, '-')              // Fixes Android Yahoo Mail mangling bullet dots (%E2%80%A2)
-      .replace(/[^\x00-\x7F]/g, '')        // Strips any other hidden Unicode symbols that choke Yahoo
-      .replace(/\r?\n/g, '\r\n');
-    params.push(`body=${encodeURIComponent(cleanBody)}`);
-  }
+  const crlfBody = body.replace(/\r?\n/g, '\r\n');
+  let params = [`subject=${encodeURIComponent(subject)}`, `body=${encodeURIComponent(crlfBody)}`];
+  if (ccAddress) params.unshift(`cc=${encodeURIComponent(ccAddress)}`);
 
-  const mailtoUrl = `mailto:${cleanTo}${params.length ? '?' + params.join('&') : ''}`;
-  window.location.href = mailtoUrl;
+  window.location.href = `mailto:${encodeURIComponent(toAddress)}?${params.join('&')}`;
 }
-
-
-
-
 
 function openEmailBranchPicker(title, entries, onPick) {
   document.getElementById('stock-modal-title').textContent = title;
@@ -957,36 +850,22 @@ function openVendorPicker() {
 
 function getAllWorkingUnits() {
   const list = [...unitBatch];
-  const active = captureCurrentUnit();
-  const f = active.rawFields || {};
-
-  const hasCurrentContent = Boolean(
-    f.unitTag || f.brand || f.model || f.serial || f.equipDesc ||
-    f.desc || f.laborNotes ||
+  const cur = captureCurrentUnit();
+  const f = cur.rawFields || {};
+  const hasActiveData = Boolean(
+    f.unitTag || f.model || f.serial || f.desc || f.laborNotes ||
     (f.stockData && f.stockData.length > 0) ||
     (f.vendorData && f.vendorData.length > 0)
   );
 
-  if (editingIndex >= 0 && editingIndex < list.length) {
-    // Replace the pill being edited with the updated form fields
-    list[editingIndex] = active;
-  } else if (hasCurrentContent) {
-    // Only skip appending if the active screen is an exact duplicate of the last saved pill
-    const last = list.at(-1);
-    const isExactSameAsLast = last &&
-      last.label === active.label &&
-      last.brand === active.brand &&
-      (last.rawFields?.serial || '') === (f.serial || '') &&
-      (last.rawFields?.model || '') === (f.model || '') &&
-      (last.rawFields?.desc || '') === (f.desc || '') &&
-      last.officeText === active.officeText;
-
-    if (!isExactSameAsLast) {
-      list.push(active);
-    }
+  // If the current screen has data and isn't already saved at editingIndex, include it automatically
+  if (editingIndex >= 0 && list[editingIndex]) {
+    list[editingIndex] = cur;
+  } else if (hasActiveData) {
+    const alreadyInBatch = list.some(u => u.label === cur.label && u.rawFields?.serial === f.serial);
+    if (!alreadyInBatch) list.push(cur);
   }
-
-  return list.length > 0 ? list : [active];
+  return list.length > 0 ? list : [cur];
 }
 
 
@@ -1009,58 +888,45 @@ function buildVendorUnitBlock(unitObj, targetVendor) {
     return `${p.qty}--${label}`;
   });
 
+  const addrRaw = document.getElementById('addr')?.value.trim() || '';
+  const areaMatch = addrRaw.match(/\(([^)]+)\)\s*$/);
+  const serviceArea = areaMatch ? areaMatch.at(1).trim() : '';
+
   const specLines = [
     unitObj.label,
     `Make: ${unitBrand || 'N/A'}`,
     f.model ? `Model: ${f.model.toUpperCase()}` : '',
     f.serial ? `Serial #: ${f.serial.toUpperCase()}` : '',
     f.equipDesc ? `Description: ${f.equipDesc.toUpperCase()}` : '',
+    serviceArea ? `Service Area: ${serviceArea}` : '',
     f.year ? `Year: ${f.year}` : ''
   ].filter(Boolean).join('\n');
 
-  const unitDisplay = (unitBrand && unitBrand !== 'GENERAL') ? `${unitObj.label} (${unitBrand})` : unitObj.label;
-
   return {
-    sentKey: getUnitSentKey(unitObj),
-    label: unitDisplay,
-    text: `${unitDisplay}:\n${partLines.join('\n')}\n\n${specLines}`
+    label: unitObj.label,
+    text: `${unitObj.label}:\n${partLines.join('\n')}\n\n${specLines}`
   };
 }
 
-
 function sendVendorQuoteEmail(targetVendor) {
   const items = getAllWorkingUnits();
-  const cleanTarget = (targetVendor || '').trim().toUpperCase();
 
-  // 1. Strictly match parts assigned to cleanTarget (or blank vendor when unit brand matches)
+  // 1. Strictly match parts assigned to targetVendor (or blank vendor when unit brand matches)
   let eligible = items
-    .map(u => buildVendorUnitBlock(u, cleanTarget))
+    .map(u => buildVendorUnitBlock(u, targetVendor))
     .filter(Boolean);
 
-  // 2. If no rows matched specifically:
-  //    - For equipment brands (LENNOX, TRANE, CARRIER): only include units whose Make actually matches
-  //    - For supply houses (UNITED, CENTURY, TEXAS AIRE, OTHER): include any unit with vendor parts
-  const isEquipBrand = (typeof KNOWN_BRANDS !== 'undefined') && KNOWN_BRANDS.includes(cleanTarget);
-  if (eligible.length === 0) {
-    if (isEquipBrand) {
-      const brandUnits = items.filter(u => (u.brand || '').toUpperCase() === cleanTarget);
-      eligible = brandUnits.map(u => {
-        const uDisp = `${u.label} (${cleanTarget})`;
-        return { sentKey: getUnitSentKey(u), label: uDisp, text: u.vendorText };
-      });
-    } else {
-      const withAnyVendorParts = items.filter(u => u.rawFields?.vendorData?.length > 0);
-      const fallbackUnits = withAnyVendorParts.length > 0 ? withAnyVendorParts : items;
-      eligible = fallbackUnits.map(u => {
-        const uBrand = (u.brand || '').toUpperCase();
-        const uDisp = (uBrand && uBrand !== 'GENERAL') ? `${u.label} (${uBrand})` : u.label;
-        return { sentKey: getUnitSentKey(u), label: uDisp, text: u.vendorText };
-      });
-    }
+  // 2. Only fall back to "all non-stock parts" if targetVendor is a general supply house
+  //    (not an equipment manufacturer in KNOWN_BRANDS) and no rows were tagged for it
+  const isEquipBrand = (typeof KNOWN_BRANDS !== 'undefined') && KNOWN_BRANDS.includes(targetVendor);
+  if (eligible.length === 0 && !isEquipBrand) {
+    const withAnyVendorParts = items.filter(u => u.rawFields?.vendorData?.length > 0);
+    const fallbackUnits = withAnyVendorParts.length > 0 ? withAnyVendorParts : items;
+    eligible = fallbackUnits.map(u => ({ label: u.label, text: u.vendorText }));
   }
 
   if (eligible.length === 0) {
-    alert(`No non-truck-stock parts are assigned to ${cleanTarget}.`);
+    alert(`No non-truck-stock parts are assigned to ${targetVendor}.`);
     return;
   }
 
@@ -1080,149 +946,67 @@ function sendVendorQuoteEmail(targetVendor) {
       launchEmail(subject, body, toEmail, ccEmail);
     };
 
-    const entries = (typeof EMAIL_DIRECTORY !== 'undefined' && EMAIL_DIRECTORY[cleanTarget]) || [];
+    const entries = (typeof EMAIL_DIRECTORY !== 'undefined' && EMAIL_DIRECTORY[targetVendor]) || [];
     if (entries.length > 1) {
-      openEmailBranchPicker(`Select ${cleanTarget} Branch`, entries, sendWithTo);
+      openEmailBranchPicker(`Select ${targetVendor} Branch`, entries, sendWithTo);
     } else {
       sendWithTo(entries.length === 1 ? entries.at(0).email : '');
     }
   };
 
-  document.getElementById('stock-modal-title').textContent = `Units to Include for ${cleanTarget}`;
-  const listEl = document.getElementById('stock-modal-list');
-  const addBtn = document.getElementById('btn-add-selected-stock');
-  addBtn.style.display = 'block';
-  addBtn.textContent = `Continue (${eligible.length})`;
+  if (eligible.length > 1) {
+    document.getElementById('stock-modal-title').textContent = `Units to Include for ${targetVendor}`;
+    const listEl = document.getElementById('stock-modal-list');
+    const addBtn = document.getElementById('btn-add-selected-stock');
+    addBtn.style.display = 'block';
+    addBtn.textContent = `Continue (${eligible.length})`;
 
-  const noteText = isEquipBrand
-    ? `Note: Should only be ${cleanTarget} units`
-    : `Note: Uncheck any units you don't want sent to ${cleanTarget}`;
-
-  const noteHtml = `
-    <div style="background:#2b2410; border-left:3px solid #ffd54f; color:#ffd54f; padding:8px 10px; border-radius:4px; font-size:13px; margin-bottom:8px;">
-      <strong>${noteText}</strong>
-    </div>
-  `;
-
-  listEl.innerHTML = noteHtml + eligible.map((u, idx) => {
-    const statusTag = getUnitStatusTags(u.sentKey);
-
-        return `
+    listEl.innerHTML = eligible.map((u, idx) => `
       <label class="modal-item">
         <input type="checkbox" class="unit-pick-cb" value="${idx}" checked>
         <div>
-          <strong style="color:#4da3ff;">${u.label}</strong>${statusTag}<br>
+          <strong style="color:#4da3ff;">${u.label}</strong><br>
           <span style="font-size:13px; color:#ccc;">${u.text.split('\n').slice(1, 3).join(', ')}</span>
         </div>
       </label>
-    `;
-  }).join('');
+    `).join('');
 
-  listEl.querySelectorAll('.unit-pick-cb').forEach(cb => {
-    cb.onchange = () => {
-      const count = listEl.querySelectorAll('.unit-pick-cb:checked').length;
-      addBtn.textContent = `Continue (${count})`;
-    };
-  });
-
-  addBtn.onclick = () => {
-    const checkedIndices = [...listEl.querySelectorAll('.unit-pick-cb:checked')].map(cb => Number(cb.value));
-    if (checkedIndices.length === 0) return;
-
-    const picked = checkedIndices.map(i => eligible[i]);
-    picked.forEach(u => {
-      if (u.sentKey) vendorSentUnits.add(u.sentKey);
+    listEl.querySelectorAll('.unit-pick-cb').forEach(cb => {
+      cb.onchange = () => {
+        const count = listEl.querySelectorAll('.unit-pick-cb:checked').length;
+        addBtn.textContent = `Continue (${count})`;
+      };
     });
-    updateBatchUI();
-    saveSessionState();
 
-    addBtn.onclick = confirmStockModal;
-    proceedWithSelectedUnits(picked);
-  };
+    addBtn.onclick = () => {
+      const checkedIndices = [...listEl.querySelectorAll('.unit-pick-cb:checked')].map(cb => Number(cb.value));
+      if (checkedIndices.length === 0) return;
+      addBtn.onclick = confirmStockModal;
+      proceedWithSelectedUnits(checkedIndices.map(i => eligible[i]));
+    };
 
-  document.getElementById('stock-modal').style.display = 'flex';
+    document.getElementById('stock-modal').style.display = 'flex';
+  } else {
+    proceedWithSelectedUnits(eligible);
+  }
 }
 
+
+
+
+  
 
 function emailOffice() {
-  const items = getAllWorkingUnits();
-  if (items.length === 0) return;
-
-  document.getElementById('stock-modal-title').textContent = 'Units to Email Office';
-  const listEl = document.getElementById('stock-modal-list');
-  const addBtn = document.getElementById('btn-add-selected-stock');
-  addBtn.style.display = 'block';
-
-  const noteHtml = `
-    <div style="background:#2b2410; border-left:3px solid #ffd54f; color:#ffd54f; padding:8px 10px; border-radius:4px; font-size:13px; margin-bottom:8px;">
-      <strong>Note: Uncheck any unit you are still working on</strong>
-    </div>
-  `;
-
-  listEl.innerHTML = noteHtml + items.map((u, idx) => {
-    const uBrand = (u.brand || '').toUpperCase();
-    const uDisp = (uBrand && uBrand !== 'GENERAL') ? `${u.label} (${uBrand})` : u.label;
-    const key = getUnitSentKey(u);
-    const alreadySent = officeSentUnits.has(key);
-    const statusTag = getUnitStatusTags(key);
-        return `
-      <label class="modal-item">
-        <input type="checkbox" class="office-unit-cb" value="${idx}" ${alreadySent ? '' : 'checked'}>
-        <div>
-          <strong style="color:#4da3ff;">${uDisp}</strong>${statusTag}<br>
-          <span style="font-size:13px; color:#ccc;">${u.rawFields?.desc || 'No description entered'}</span>
-        </div>
-      </label>
-    `;
-  }).join('');
-
-  const updateCount = () => {
-    const count = listEl.querySelectorAll('.office-unit-cb:checked').length;
-    addBtn.textContent = `Send to Office (${count})`;
-  };
-  updateCount();
-  listEl.querySelectorAll('.office-unit-cb').forEach(cb => cb.onchange = updateCount);
-
-  addBtn.onclick = () => {
-    const checkedIndices = [...listEl.querySelectorAll('.office-unit-cb:checked')].map(cb => Number(cb.value));
-    if (checkedIndices.length === 0) return;
-
-    const chosenUnits = checkedIndices.map(i => items[i]);
-    chosenUnits.forEach(u => officeSentUnits.add(getUnitSentKey(u)));
-    updateBatchUI();
-    saveSessionState();
-
-    addBtn.onclick = confirmStockModal;
-    closeStockModal();
-
-    const unitSummary = chosenUnits.map(u => {
-      const b = (u.brand || '').toUpperCase();
-      return (b && b !== 'GENERAL') ? `${u.label} (${b})` : u.label;
-    }).join(', ');
-
-    const subject = getEmailSubjectPrefix(unitSummary);
-    const officeList = (typeof EMAIL_DIRECTORY !== 'undefined' && EMAIL_DIRECTORY.OFFICE) || [];
-    const toEmail = officeList.length ? officeList.at(0).email : (typeof OFFICE_EMAIL !== 'undefined' ? OFFICE_EMAIL : '');
-
-    const smBlocks = chosenUnits
-      .filter(u => u.smPlusLines && u.smPlusLines.length > 0)
-      .map(u => `[${u.label}]\n${u.smPlusLines.join('\n')}`);
-
-    const bodyParts = [
-      chosenUnits.map(u => u.officeText).join('\n\n------------------------------\n\n')
-    ];
-    if (smBlocks.length > 0) {
-      bodyParts.push(`==============================\nSM+ TRUCK STOCK:\n${smBlocks.join('\n\n')}`);
-    }
-
-    launchEmail(subject, bodyParts.join('\n\n'), toEmail, '');
-  };
-
-  document.getElementById('stock-modal').style.display = 'flex';
+  const officeList = (typeof EMAIL_DIRECTORY !== 'undefined' && EMAIL_DIRECTORY.OFFICE) || [];
+  if (officeList.length > 1) {
+    openEmailBranchPicker('Select Office', officeList, (toEmail) => {
+      launchEmail(getEmailSubjectPrefix(), buildQuoteText(), toEmail);
+    });
+  } else {
+    const toEmail = officeList.length === 1 ? officeList.at(0).email : '';
+    launchEmail(getEmailSubjectPrefix(), buildQuoteText(), toEmail);
+  }
 }
- 
-
-
 
 function buildQuoteText() {
   const items = getAllWorkingUnits();
@@ -1272,11 +1056,10 @@ function saveSessionState() {
     wo: document.getElementById('wo')?.value || '',
     po: document.getElementById('po')?.value || '',
     cust: document.getElementById('cust')?.value || '',
+    addr: document.getElementById('addr')?.value || '',
     current,
     unitBatch,
-    editingIndex,
-    officeSent: [...officeSentUnits],
-    vendorSent: [...vendorSentUnits]
+    editingIndex
   };
   localStorage.setItem('hvacQuoteState', JSON.stringify(state));
 }
@@ -1298,6 +1081,7 @@ function restoreSessionState() {
     setVal('wo', state.wo);
     setVal('po', state.po);
     setVal('cust', state.cust);
+    setVal('addr', state.addr);
 
     const f = state.current || {};
     setVal('unitTag', f.unitTag);
@@ -1317,8 +1101,6 @@ function restoreSessionState() {
 
     unitBatch = Array.isArray(state.unitBatch) ? state.unitBatch : [];
     editingIndex = typeof state.editingIndex === 'number' ? state.editingIndex : -1;
-    officeSentUnits = new Set(state.officeSent || []);
-    vendorSentUnits = new Set(state.vendorSent || []);
     updateBatchUI();
   } catch (e) {
     console.error('Failed to restore session state:', e);
@@ -1328,14 +1110,11 @@ function restoreSessionState() {
 }
 
 
-
 function confirmNewJob() {
   if (!confirm('Are you sure? You will lose all info for this job.')) return;
   localStorage.removeItem('hvacQuoteState');
-  ['wo', 'po', 'cust'].forEach(id => document.getElementById(id).value = '');
+  ['wo', 'po', 'cust', 'addr'].forEach(id => document.getElementById(id).value = '');
   unitBatch = [];
-  officeSentUnits.clear();
-  vendorSentUnits.clear();
   editingIndex = -1;
   resetUnitFields();
   document.getElementById('output').style.display = 'none';
