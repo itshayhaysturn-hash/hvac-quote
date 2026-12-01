@@ -339,6 +339,59 @@
       }
     }, 2200);
   </script>
+    <script>
+    // Built-in Offline Web Audio Synthesizer (Zero MP3 files needed)
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx;
+
+    function playTone(freq, duration, delay = 0, type = "sine", vol = 0.12) {
+      if (!AudioCtx) return;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(audioCtx.currentTime + delay);
+      osc.stop(audioCtx.currentTime + delay + duration);
+    }
+
+    // Plays a crisp startup chime on first tap (browsers require 1 tap to unlock audio)
+    let booted = false;
+    document.addEventListener("pointerdown", () => {
+      if (!booted) {
+        booted = true;
+        playTone(587.33, 0.14, 0, "triangle", 0.15);   // D5
+        playTone(880.00, 0.28, 0.11, "triangle", 0.15); // A5
+      }
+    }, { once: true });
+
+    // Subtle tactile click for buttons & pills
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button, .cat-pill, .batch-pill");
+      if (!btn) return;
+
+      if (btn.classList.contains("btn-primary")) {
+        // Double confirmation chime for primary actions (Generate / Add Selected)
+        playTone(659.25, 0.12, 0, "sine", 0.14);    // E5
+        playTone(987.77, 0.22, 0.09, "sine", 0.14); // B5
+      } else if (btn.classList.contains("btn-remove")) {
+        // Low thud for delete / clear
+        playTone(220, 0.12, 0, "sawtooth", 0.08);
+      } else {
+        // Quick soft tick for normal buttons & category pills
+        playTone(750, 0.05, 0, "sine", 0.07);
+      }
+    });
+  </script>
+
 </body>
 </html>
 
