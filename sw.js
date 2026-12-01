@@ -1,4 +1,4 @@
-const CACHE_NAME = "hvac-quote-v5";
+const CACHE_NAME = "hvac-quote-v6";
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
