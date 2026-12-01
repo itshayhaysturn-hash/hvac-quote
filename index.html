@@ -14,7 +14,7 @@
   <meta name="theme-color" content="#0d6efd">
 
   <!-- Home Screen Icon (omitting 'sizes' lets iOS auto-scale your 192x192 PNG) -->
-  <link rel="apple-touch-icon" href="./icon-192.png?v=6">
+  <link rel="apple-touch-icon" href="./icon-192.png?v=8">
 
   <style>
     body {
@@ -318,30 +318,29 @@
     </div>
   </div>
 
-      <script src="inventory.js?v=4"></script>
+       <script src="inventory.js?v=4"></script>
   <script src="emails.js?v=4"></script>
   <script src="keywords.js?v=4"></script>
   <script src="rules.js?v=4"></script>
   <script src="app.js?v=4"></script>
+
   <script>
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js");
-  }
-  </script>
-    <script>
-    window.addEventListener("load", () => {
-      setTimeout(() => {
-        const splash = document.getElementById("app-splash");
-        if (splash) {
-          splash.classList.add("hide");
-          setTimeout(() => splash.remove(), 400);
-        }
-      }, 2200); // Holds icon for 2.2 seconds, then fades out smoothly
-    });
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
   </script>
 
-
+  <script>
+    setTimeout(() => {
+      const splash = document.getElementById("app-splash");
+      if (splash) {
+        splash.classList.add("hide");
+        setTimeout(() => splash.remove(), 400);
+      }
+    }, 2200);
+  </script>
 </body>
 </html>
+
 
 

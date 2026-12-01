@@ -1,13 +1,18 @@
-const CACHE_NAME = "hvac-quote-v6";
+const CACHE_NAME = "hvac-quote-v8";
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
   "./icon-192.png",
-  "./icon-512.png"
+  "./icon-512.png",
+  "./inventory.js",
+  "./emails.js",
+  "./keywords.js",
+  "./rules.js",
+  "./app.js"
 ];
 
-// Force the new service worker to take over immediately
+
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -15,7 +20,6 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Delete old caches (like hvac-quote-v4) so fresh HTML and icons load
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keyList) => {
@@ -30,13 +34,18 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Serve from cache, falling back to network
+// Network-First: Always grab latest when online, instant cache fallback when offline
 self.addEventListener("fetch", (event) => {
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      return cached || fetch(event.request);
-    })
+    fetch(event.request)
+      .then((response) => {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        return response;
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
+
 
 
