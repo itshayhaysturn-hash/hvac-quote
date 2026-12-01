@@ -1,24 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>HVACR Field Quote</title>
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png?v=4">
-<meta name="theme-color" content="#0d6efd">
-<style>
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #121212;
-    color: #f0f0f0;
-    margin: 0;
-    padding: 16px;
-    font-size: 17px;
-  }
-  h2 { margin: 0 0 12px 0; color: #4da3ff; font-size: 22px; }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HVACR Field Quote</title>
+  <link rel="manifest" href="./manifest.json">
+
+  <!-- Standalone App Mode -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HVAC Quote Builder">
+  <meta name="theme-color" content="#0d6efd">
+
+  <!-- Home Screen Icon (omitting 'sizes' lets iOS auto-scale your 192x192 PNG) -->
+  <link rel="apple-touch-icon" href="./icon-192.png?v=5">
+
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #121212;
+      color: #f0f0f0;
+      margin: 0;
+      padding: 16px;
+      font-size: 17px;
+    }
+    h2 { margin: 0 0 12px 0; color: #4da3ff; font-size: 22px; }
+
   .section {
     background: #1a1a1a;
     border: 1px solid #333;
