@@ -1,6 +1,6 @@
 const RAW_EMAILS = `
 [OFFICE]
-Denton Quotes - denton404quotes@nextechna.com
+Denton Quotes - denton404quotes@cmsnextech.com
 
 [OTHER]
 Other - Enter Email in Mail
@@ -34,13 +34,19 @@ Denton(juan garcia) - jgarcia@bakerdist.com
 Denton(george prentice) - gprentice@bakerdist.com
 
 [BARSCO | Heat Craft, Icp]
-Barsco - na@barsco.com
+Barsco(national) - na@barsco.com
 
-[INSCO | Ruud]
-Insco - need@insco.com
+[INSCO | Ruud ]
+Insco(invalid) - need@insco.com
+
+[FERGUSON | comfort maker]
+Fernie - hernandez@isyawitchya.com
 
 [PARTS TOWN | all refrigeration appliances]
 Parts Town(national) - cms@partstown.com
+
+[HTS | Diakin applied]
+Hts(carrollton) - Ryan.Faris@hts.com
 
 [DAVENAL | Units never break]
 Fleur - classicalmusic@notatwork.com
@@ -50,7 +56,7 @@ HOME DEPOT
 GRAINGER
 LOWES
 
-[ALT VENDORS]
+[ALT VENDORS]  
 [JOHNCONTRO]
 CENTURY
 TEXAS AIRE
@@ -62,13 +68,35 @@ TEXAS AIRE
 [RUUD]
 INSCO
 
-[RHEEM]
+[HEIL | RHEEM]
 BAKER DISTRIBUTING
+
+[HEATCRAFT | ICP | MANITOWOC | HOSHIZAKI | SCOTSMAN | TRUE | BEVERAGE-A | HUSSMANN | ZERO ZONE | THERMAL-ZO | THERMO KIN | NRP] 
+PARTS TOWN
+
+[COPELAND | HUSSMAN | MANITOWOC | NRP]
+UNITED REFRIGERATION
+
+[CAPTIVEAIR | GREENHECk]
+GRAINGER
+
+[BOHN]
+JOHNSON HVAC
+UNITED REFRIGERATION
+
+[COMFORTMAK]
+BAKER DISTRIBUTING
+FURGESON
+
+[DIAKIN]
+HTS
+
 
 `;
 
 const { EMAIL_DIRECTORY, ALT_VENDOR_MAP, VENDOR_NOTES, ALL_VENDORS } = (() => {
   let currentSection = '';
+  let currentAltBrands = [];
   let mode = 'EMAIL'; // 'EMAIL' | 'COUNTER' | 'ALT'
   const dir = {};
   const alt = {};
@@ -87,21 +115,26 @@ const { EMAIL_DIRECTORY, ALT_VENDOR_MAP, VENDOR_NOTES, ALL_VENDORS } = (() => {
       if (upperHeader === 'ALT VENDORS' || upperHeader === 'ALT VENDOR') {
         mode = 'ALT';
         currentSection = '';
+        currentAltBrands = [];
         return;
       }
       if (upperHeader === 'COUNTER ONLY' || upperHeader === 'WALK IN') {
         mode = 'COUNTER';
         currentSection = '';
+        currentAltBrands = [];
         return;
       }
 
-      // Split "VENDOR NAME | helper note" cleanly
-      const [namePart, notePart] = rawHeader.split('|').map(s => s.trim());
-      currentSection = namePart.toUpperCase();
-
       if (mode === 'ALT') {
-        if (!alt[currentSection]) alt[currentSection] = [];
+        // Supports single [RHEEM] or grouped [HEIL | RHEEM | RUUD]
+        currentAltBrands = rawHeader.split('|').map(s => s.trim().toUpperCase()).filter(Boolean);
+        currentAltBrands.forEach(brand => {
+          if (!alt[brand]) alt[brand] = [];
+        });
       } else {
+        // Split "VENDOR NAME | helper note" cleanly for EMAIL mode
+        const [namePart, notePart] = rawHeader.split('|').map(s => s.trim());
+        currentSection = namePart.toUpperCase();
         mode = 'EMAIL';
         if (!dir[currentSection]) dir[currentSection] = [];
         if (notePart) notes[currentSection] = notePart;
@@ -112,10 +145,14 @@ const { EMAIL_DIRECTORY, ALT_VENDOR_MAP, VENDOR_NOTES, ALL_VENDORS } = (() => {
       return;
     }
 
-    if (mode === 'ALT' && currentSection) {
+    if (mode === 'ALT' && currentAltBrands.length) {
       const vendorName = line.split(' - ').at(0).trim().toUpperCase();
-      if (vendorName && !alt[currentSection].includes(vendorName)) {
-        alt[currentSection].push(vendorName);
+      if (vendorName) {
+        currentAltBrands.forEach(brand => {
+          if (!alt[brand].includes(vendorName)) {
+            alt[brand].push(vendorName);
+          }
+        });
       }
     } else if (mode === 'COUNTER') {
       const [namePart, notePart] = line.split('|').map(s => s.trim());

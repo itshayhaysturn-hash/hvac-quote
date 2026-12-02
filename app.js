@@ -113,7 +113,6 @@ function showManualBatchToast() {
   toast._timer = setTimeout(() => { toast.style.display = 'none'; }, 5000);
 }
 
-
 function parseText(raw) {
   let updated = [];
   const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -126,7 +125,6 @@ function parseText(raw) {
   if (/\bREFR(IGERATION)?\b/i.test(raw)) lastSystemType = 'REFR';
   else if (/\bHVAC\b/i.test(raw)) lastSystemType = 'HVAC';
 
-    
   const woVal = grabMatch(raw, /(?:(?:\b|SERVICE|REFR|HVAC|PM|QUOT[A-Z]*)WO|Work\s*Order)\s*#?\s*[:\-]?\s*([0-9][A-Z0-9\-]*)/i);
   const poVal = grabMatch(raw, /(?:Cust(?:omer)?\s*)?PO\s*#?\s*[:\-]?\s*([A-Z0-9\-]+)/i);
   if (woVal) {
@@ -150,7 +148,7 @@ function parseText(raw) {
   if (newBrand) {
     document.getElementById('brand').value = newBrand;
     updated.push('Make');
-      }
+  }
 
   const modelVal = grabMatch(raw, /Model\s*#?[\s:\-]+([A-Z0-9\-\/]+)/i);
   if (modelVal) { document.getElementById('model').value = modelVal.toUpperCase(); updated.push('Model'); }
@@ -164,24 +162,41 @@ function parseText(raw) {
   const yearVal = grabMatch(raw, /Year[\s:\-]+(\d{4})/i);
   if (yearVal) { document.getElementById('year').value = yearVal; updated.push('Year'); }
 
-   let unitTag = '';
-  const unitLine = lines.find(l => /^(AC|RTU|CU|AHU|EF|MAU|WIC|WIF|REACH|ICE)[\s\-]*\d+/i.test(l));
-  if (unitLine) unitTag = grabMatch(unitLine, /^([A-Z]+[\s\-]*\d+)/i).toUpperCase();
-  const serviceArea = grabMatch(raw, /Service\s*Area[\s:\-]+(.+)/i);
+  let unitTag = '';
+  const unitLine = lines.find(l => /^(AC|RTU|CU|AHU|EF|MAU|WIC|WIF|REACH|ICE|RIF|RIC|MISC|MUAU|VAV|WSHP|COTO|CNDWP)[\s\-#]*\d+/i.test(l));
+  if (unitLine) unitTag = grabMatch(unitLine, /^([A-Z]+[\s\-#]*\d+(?:[A-Z]{1,2}\b)?)/i).toUpperCase();
 
   if (unitTag) {
     const unitEl = document.getElementById('unitTag');
     if (unitEl) unitEl.value = unitTag;
     updated.push('Unit #');
   }
-
+  
   if (woVal || poVal || /Service Type:/i.test(raw)) {
-  const streetIdx = lines.findIndex(l => /^\d+\s+[A-Z0-9\s\.]+(?:BLVD|BOULEVARD|ST|STREET|AVE|AVENUE|RD|ROAD|DR|DRIVE|HWY|PKWY|LN|LANE|WAY|CT)/i.test(l));
-  if (streetIdx > 0) {
-    document.getElementById('cust').value = lines.at(streetIdx - 1);
-    updated.push('Customer');
+    // 1. Direct match for "DTFD033606 - FAMILY DOLLAR 33606" format
+    let custVal = lines.find(l => /^[A-Z0-9]{4,}\s+-\s+.+/i.test(l) && !/^(Make|Model|Serial|Description|Service|Job|Cust|NTE|Year)/i.test(l));
+
+    // 2. Fallback: look 1 line above the street address (includes FRONTAGE, CIR, PL, etc.)
+    if (!custVal) {
+      const streetIdx = lines.findIndex(l => /^\d+\s+[A-Z0-9\s\.]+(?:BLVD|BOULEVARD|ST|STREET|AVE|AVENUE|RD|ROAD|DR|DRIVE|HWY|PKWY|LN|LANE|WAY|CT|CIR|PL|TER|LOOP|FRONTAGE|EXPY|FWY|TRL)\b/i.test(l));
+      if (streetIdx > 0) {
+        custVal = lines.at(streetIdx - 1);
+      }
+    }
+
+    if (custVal) {
+      document.getElementById('cust').value = custVal.toUpperCase();
+      updated.push('Customer');
+    }
   }
+
+  document.getElementById('paste-status').textContent = updated.length ? 'Filled: ' + updated.join(', ') : 'Checked text (no matching fields found).';
+  updateBatchUI();
+  saveSessionState();
 }
+
+
+
 
   
 

@@ -42,7 +42,7 @@ const KNOWN_BRANDS = [
   'HUSSMANN', 'TRUE', 'BEVERAGE-AIR', 'MANITOWOC', 'HOSHIZAKI', 'SCOTSMAN', 'JOHNSON CONTROL'
 ];
 
-const OFFICE_EMAIL = 'denton404quotes@nextechna.com';
+const OFFICE_EMAIL = 'denton404quotes@cmsnextech.com';
 
 const VENDOR_EMAILS = {
   LENNOX: 'LNXNationalAccountsParts@Lennoxind.com'
