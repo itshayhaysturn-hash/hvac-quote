@@ -546,6 +546,12 @@ function confirmStockModal() {
   saveSessionState();
 }
 
+function autoGrow(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+
 function addVendorRow(qty, desc, part, price, vendor) {
   const rawBrand = document.getElementById('brand').value.trim().toUpperCase();
   const altChoices = (typeof ALT_VENDOR_MAP !== 'undefined' && ALT_VENDOR_MAP[rawBrand]) || [];
@@ -556,14 +562,16 @@ function addVendorRow(qty, desc, part, price, vendor) {
   row.className = 'item-row vendor-row';
   row.innerHTML = `
     <input type="number" class="v-qty" placeholder="Qty" min="1" step="1" value="${qty}" inputmode="decimal" onchange="clampQty(this)">
-    <input type="text" class="v-desc" placeholder="Description" value="${desc}">
+    <textarea class="v-desc" rows="1" placeholder="Description" oninput="autoGrow(this)">${desc}</textarea>
     <input type="text" class="v-part" placeholder="Part #" value="${part}">
     <input type="text" class="v-price" placeholder="Price $" value="${price}" inputmode="decimal">
     <input type="text" class="v-vendor" placeholder="Tap Vendor" value="${defaultVendor}" readonly style="cursor:pointer; color:#4da3ff; font-weight:bold;" onclick="if (this.hasAttribute('readonly')) openRowVendorPicker(this)">
     <button type="button" class="btn-remove" onclick="this.parentElement.remove()">X</button>
   `;
   container.appendChild(row);
+  autoGrow(row.querySelector('.v-desc'));
 }
+
 
   function openRowVendorPicker(inputEl) {
   const rawBrand = document.getElementById('brand')?.value.trim().toUpperCase() || '';

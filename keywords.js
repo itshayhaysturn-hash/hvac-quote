@@ -13,8 +13,8 @@ const RAW_VENDOR_KEYWORDS = `
 
 [heat exchanger]
 1 - Heat Exchanger Assembly (Complete with Gaskets & Baffles)..
-1 - if no complete assembly would need all gaskets and escutcheons and plates/baffles.
-1 - Feel free to send parts breakdown.
+    if no complete assembly would need all gaskets and escutcheons and plates/baffles.
+    Feel free to send parts breakdown.
 
 [inducer motor]
 1 - Draft Inducer Motor Assembly with Gaskets.
@@ -33,6 +33,8 @@ const RAW_VENDOR_KEYWORDS = `
 [txv]
 1 - Thermal Expansion Valve (TXV)
 `;
+
+
 
 const VENDOR_KEYWORD_RULES = (() => {
   let currentTrigger = '';
