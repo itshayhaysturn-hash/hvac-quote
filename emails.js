@@ -14,7 +14,7 @@ Strategic Tier(national) - strategictier@trane.com
 [CARRIER | bryant, payne, icp]
 Carrier(NATIONAL) - SCOrders@carrierenterprise.com
 
-[GOODMAN/DAIKIN]
+[GOODMAN | DAIKIN]
 Denton - br390@daikincomfort.com
 
 [UNITED REFRIGERATION]
@@ -39,13 +39,13 @@ Barsco(national) - na@barsco.com
 [INSCO | Ruud ]
 Insco(invalid) - need@insco.com
 
-[FERGUSON | comfort maker]
+[FURGUSON | comfort maker]
 Fernie - hernandez@isyawitchya.com
 
 [PARTS TOWN | all refrigeration appliances]
 Parts Town(national) - cms@partstown.com
 
-[HTS | Diakin applied]
+[HTS | Daikin applied]
 Hts(carrollton) - Ryan.Faris@hts.com
 
 [DAVENAL | Units never break]
@@ -88,7 +88,7 @@ UNITED REFRIGERATION
 BAKER DISTRIBUTING
 FURGESON
 
-[DIAKIN]
+[DAIKIN]
 HTS
 
 

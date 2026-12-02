@@ -195,16 +195,6 @@ function parseText(raw) {
   saveSessionState();
 }
 
-
-
-
-  
-
-  document.getElementById('paste-status').textContent = updated.length ? 'Filled: ' + updated.join(', ') : 'Checked text (no matching fields found).';
-  updateBatchUI();
-  saveSessionState();
-}
-
 function clampQty(input) {
   if (input.value === '') return;
   const val = parseFloat(input.value);
